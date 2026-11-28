@@ -1,0 +1,29 @@
+# ============================================================================
+# Keycloak staging — site file edge-caddy (pola sama dengan deploy/intihexa/liloidc.caddy)
+# ============================================================================
+# Di server: ~/edge/sites-enabled/keycloak.caddy (ganti nama host), lalu:
+#   docker exec edge-caddy caddy validate --config /etc/caddy/Caddyfile
+#   docker exec edge-caddy caddy reload --config /etc/caddy/Caddyfile
+# Nama host harus sama dengan KC_HOSTNAME di .env Keycloak.
+# ============================================================================
+
+sso.intihexa.id {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	reverse_proxy keycloak:8080
+
+	log {
+		output file /data/access-keycloak.log {
+			roll_size 10mb
+			roll_keep 7
+		}
+		format json
+	}
+}

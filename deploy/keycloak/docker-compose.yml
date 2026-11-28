@@ -1,0 +1,66 @@
+# Keycloak staging (mode produksi) di belakang edge-caddy bersama, pola yang sama dengan
+# deploy/intihexa: tanpa port host, Caddy menjangkau lewat jaringan docker "edge"
+# (alias keycloak:8080). Site Caddy: keycloak.caddy.
+#
+# Di server (mis. ~/keycloak):
+#   .env                       KC_HOSTNAME, KC_DB_PASSWORD, KC_BOOTSTRAP_ADMIN_PASSWORD  (600, bukan dari repo)
+#   import/<realm>-realm.json  hasil gen-realm.mjs                                       (600, bukan dari repo)
+# lalu: docker compose -p keycloak up -d
+#
+# --import-realm hanya mengimpor realm yang BELUM ada. Lihat README.md di folder ini.
+# Kebutuhan memori: Keycloak ~1 GB + Postgres ~256 MB.
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KC_DB_PASSWORD:?isi KC_DB_PASSWORD di .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [internal]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 10s
+      retries: 5
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    restart: unless-stopped
+    command: start --import-realm
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD}
+      # URL publik lengkap, mis. https://sso.intihexa.id; issuer = <KC_HOSTNAME>/realms/<realm>.
+      KC_HOSTNAME: ${KC_HOSTNAME:?isi KC_HOSTNAME di .env}
+      # TLS diterminasi edge-caddy; Keycloak membaca X-Forwarded-*.
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?isi KC_BOOTSTRAP_ADMIN_PASSWORD di .env}
+    volumes:
+      - ./import:/opt/keycloak/data/import:ro
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    networks:
+      internal:
+      edge:
+        aliases: [keycloak]
+
+networks:
+  internal:
+  edge:
+    name: edge
+    external: true
+
+volumes:
+  pgdata:

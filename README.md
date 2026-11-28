@@ -4,8 +4,9 @@ OIDC Identity Provider superlite untuk development dan testing: "Mailpit"-nya Id
 dan client ditulis di berkas JSON, sesi in-memory, satu halaman login. Dibangun di atas
 [`oidc-provider`](https://github.com/panva/node-oidc-provider) (certified OpenID Connect).
 
-> **Bukan untuk produksi.** Password tersimpan polos, kunci tanda tangan dibuat ulang setiap start,
-> dan restart = semua sesi dan token hilang.
+> **Bukan untuk produksi.** Password tersimpan polos, kunci tanda tangan bawaan adalah kunci dev
+> publik milik `oidc-provider` (isi `JWKS_FILE` di luar localhost), dan restart = semua sesi dan
+> token hilang. Untuk staging yang butuh IdP sungguhan, lihat [Keycloak](deploy/keycloak/README.md).
 
 ## Mulai cepat
 
@@ -86,6 +87,30 @@ Client publik (mobile/SPA): `"application_type": "native"` dan
 
 PKCE opsional. Klaim scope ikut di id_token.
 
+#### API dan M2M
+
+Client dengan `resource_scope` adalah API (resource server); audience token = `client_id`-nya.
+Client lain yang `scope`-nya memuat scope API bisa meminta access token **JWT RS256** untuk API
+itu, yang diverifikasi API sendiri lewat `/jwks`:
+
+| Cara | Permintaan |
+|---|---|
+| M2M | `grant_type=client_credentials&scope=api:demo` |
+| atas nama user | login dengan `api:demo offline_access` di scope dan `prompt=consent` (syarat refresh token), lalu `grant_type=refresh_token&scope=api:demo` |
+| atas nama user, tanpa id_token | login dengan scope API saja (tanpa `openid`): access token hasil tukar kode langsung JWT |
+
+Login biasa (scope memuat `openid`) tetap mendapat access token opaque untuk `/me`, jadi client
+tanpa `resource_scope` tidak berubah. Contoh di `clients.json`: API `demo-api`
+(`api:demo api:demo.write`) dan client M2M `demo-worker`:
+
+```bash
+curl -u demo-worker:secret -d grant_type=client_credentials -d scope=api:demo localhost:9876/token
+```
+
+Menambah `resource_scope` baru butuh restart. Token JWT tidak bisa diintrospeksi (tolakan
+`oidc-provider`); verifikasi lokal lewat JWKS. Perbedaan dengan Keycloak dan kontrak yang aman
+untuk keduanya: [`deploy/keycloak/README.md`](deploy/keycloak/README.md#kontrak-yang-aman-untuk-kedua-idp).
+
 ### `kemluid`
 
 Meniru KemluID (OpenIddict) untuk uji lokal tte-web dan modul TTE SuperApp: endpoint `/connect/*`,
@@ -98,17 +123,34 @@ backend modul yang bisa diintrospeksi. Data dan dokumentasinya ada di
 LILO_PROFILE=kemluid PORT=9877 npm start
 ```
 
+## Uji
+
+```bash
+npm test
+```
+
+Menjalankan LiloIDC (profil stargan dan kemluid) di port acak, lalu menguji login dan klaim,
+client publik + PKCE, M2M, token API JWT, dan introspeksi kemluid. Tanpa dependensi tambahan.
+Skenario yang sama bisa dijalankan terhadap Keycloak: lihat
+[`deploy/keycloak/README.md`](deploy/keycloak/README.md#uji).
+
 ## Struktur
 
 ```
 index.js              server, adapter, login/logout UI
 profiles/kemluid.js   perilaku profil kemluid
 profiles/kemluid/     users.json, clients.example.json (salin ke clients.json, tidak dilacak git), README.md
+deploy/intihexa/      deployment profil kemluid di liloidc.intihexa.id
+deploy/keycloak/      gen-realm.mjs (realm Keycloak dari data stargan), docker-compose staging
+test/                 uji integrasi OIDC (npm test)
 users.json            pengguna profil bawaan
 clients.json          client profil bawaan
 ```
 
 ## Deploy
+
+Staging dengan Keycloak (realm dibuat dari `users.json`/`clients.json` profil stargan):
+[`deploy/keycloak/README.md`](deploy/keycloak/README.md).
 
 Profil `kemluid` untuk staging SuperApp/tte-web berjalan di `liloidc.intihexa.id`: lihat
 [`deploy/intihexa/README.md`](deploy/intihexa/README.md).
