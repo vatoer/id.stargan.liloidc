@@ -5,3 +5,5 @@ node_modules/
 .claude/
 # Client lokal profil kemluid (bisa memuat secret); templatnya clients.example.json
 profiles/kemluid/clients.json
+# Keluaran uji Keycloak lokal (deploy/keycloak/README.md § Uji): realm berisi password
+tmp-kc*

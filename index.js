@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import Router from '@koa/router';
 import { koaBody } from 'koa-body';
-import Provider from 'oidc-provider';
+import Provider, { errors } from 'oidc-provider';
 
 import * as kemluid from './profiles/kemluid.js';
 
@@ -181,6 +181,49 @@ function findAccount(ctx, id) {
   };
 }
 
+// API dan M2M (profil stargan, opt-in). Client ber-`resource_scope` di clients.json adalah resource
+// server (API), audience = client_id-nya. Client yang `scope`-nya memuat scope itu bisa meminta
+// access token JWT RS256 ber-`aud` itu, yang diverifikasi API lewat /jwks tanpa memanggil IdP:
+// - client_credentials dengan `scope=<scope API>`;
+// - authorization_code/refresh_token tanpa `openid` di scope, atau refresh_token dengan
+//   `scope=<scope API>`.
+// Login OIDC biasa (scope memuat `openid`) tetap mendapat access token opaque untuk /me, jadi
+// client yang tidak memakai `resource_scope` tidak berubah. Menambah `resource_scope` baru butuh
+// restart (daftar scope provider dibaca saat start).
+const RESOURCE_PREFIX = 'urn:liloidc:resource:';
+const splitScope = (v) => String(v || '').split(' ').filter(Boolean);
+
+function resourceServers() {
+  return loadClients()
+    .filter((c) => splitScope(c.resource_scope).length > 0)
+    .map((c) => ({ indicator: `${RESOURCE_PREFIX}${c.client_id}`, scopes: splitScope(c.resource_scope), audience: c.client_id }));
+}
+
+const apiFeatures = {
+  clientCredentials: { enabled: true },
+  introspection: { enabled: true },
+  revocation: { enabled: true },
+  resourceIndicators: {
+    enabled: true,
+    // Scope API cukup diminta lewat `scope` (tanpa parameter `resource`), seperti Keycloak.
+    async defaultResource(ctx, client, oneOf) {
+      const requested = new Set(splitScope(ctx.oidc.params?.scope));
+      const hits = resourceServers().filter((s) => s.scopes.some((x) => requested.has(x))).map((s) => s.indicator);
+      if (oneOf) return oneOf.find((r) => hits.includes(r)) ?? (ctx.oidc.params?.scope ? undefined : oneOf[0]);
+      if (hits.length === 0) return undefined;
+      return hits.length === 1 ? hits[0] : hits;
+    },
+    async getResourceServerInfo(ctx, indicator, client) {
+      const server = resourceServers().find((s) => s.indicator === indicator);
+      if (!server) throw new errors.InvalidTarget();
+      const allowed = new Set(splitScope(client.scope));
+      const scope = server.scopes.filter((x) => allowed.has(x));
+      if (scope.length === 0) throw new errors.InvalidTarget();
+      return { scope: scope.join(' '), audience: server.audience, accessTokenTTL: 3600, accessTokenFormat: 'jwt', jwt: { sign: { alg: 'RS256' } } };
+    },
+  },
+};
+
 // Provider config
 const baseConfig = {
 
@@ -220,7 +263,14 @@ const baseConfig = {
 };
 
 function profileConfig() {
-  if (PROFILE !== 'kemluid') return baseConfig;
+  if (PROFILE !== 'kemluid') {
+    const apiScopes = [...new Set(resourceServers().flatMap((s) => s.scopes))];
+    return {
+      ...baseConfig,
+      scopes: ['openid', 'offline_access', ...apiScopes],
+      features: { ...baseConfig.features, ...apiFeatures },
+    };
+  }
   const over = kemluid.providerConfig({ loadClients });
   return { ...baseConfig, ...over, features: { ...baseConfig.features, ...over.features } };
 }

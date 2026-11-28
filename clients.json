@@ -44,5 +44,22 @@
     "grant_types": ["authorization_code", "refresh_token"],
     "response_types": ["code"],
     "scope": "openid email profile employee offline_access"
+  },
+  {
+    "client_id": "demo-api",
+    "client_secret": "secret",
+    "redirect_uris": [],
+    "grant_types": [],
+    "response_types": [],
+    "scope": "openid",
+    "resource_scope": "api:demo api:demo.write"
+  },
+  {
+    "client_id": "demo-worker",
+    "client_secret": "secret",
+    "redirect_uris": [],
+    "grant_types": ["client_credentials"],
+    "response_types": [],
+    "scope": "api:demo"
   }
 ]
