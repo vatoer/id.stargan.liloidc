@@ -221,7 +221,7 @@ const baseConfig = {
 
 function profileConfig() {
   if (PROFILE !== 'kemluid') return baseConfig;
-  const over = kemluid.providerConfig({ loadClients });
+  const over = kemluid.providerConfig({ loadClients, loadUsers });
   return { ...baseConfig, ...over, features: { ...baseConfig.features, ...over.features } };
 }
 

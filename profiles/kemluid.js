@@ -22,6 +22,12 @@
 // dengan "api:tte") sekaligus menjadi resource server untuk scope itu, audience = client_id-nya.
 // `resource_scope` boleh berisi beberapa scope dipisah spasi (mis. backend Go SuperApp:
 // "api:sapp api:sapp.integrations").
+//
+// Format access token per resource server: default opaque (introspeksi, perilaku yang diandalkan
+// tte-web/SuperApp). `"access_token_format": "jwt"` pada client resource → JWT RS256 900 detik
+// berisi sub/scope/aud plus nip, name, email menurut scope OIDC grant — seperti access token
+// KemluID asli yang divalidasi lokal lewat JWKS (Jemputan ADR-008). Token JWT tidak bisa
+// diintrospeksi oleh oidc-provider; jangan aktifkan untuk backend yang mengandalkan introspeksi.
 
 import { errors } from 'oidc-provider';
 
@@ -79,15 +85,31 @@ const split = (v) => String(v || '').split(' ').filter(Boolean);
 function resourceServers(loadClients) {
   return loadClients()
     .filter((c) => split(c.resource_scope).length > 0)
-    .map((c) => ({ indicator: `${RESOURCE_PREFIX}${c.client_id}`, scopes: split(c.resource_scope), audience: c.client_id }));
+    .map((c) => ({
+      indicator: `${RESOURCE_PREFIX}${c.client_id}`,
+      scopes: split(c.resource_scope),
+      audience: c.client_id,
+      jwt: c.access_token_format === 'jwt',
+    }));
 }
 
 const servesAny = (server, scopes) => server.scopes.some((x) => scopes.has(x));
 
 /** Override konfigurasi oidc-provider untuk profil ini. */
-export function providerConfig({ loadClients }) {
+export function providerConfig({ loadClients, loadUsers }) {
   return {
     claims,
+    // Klaim tambahan hanya untuk access token JWT (resource ber-access_token_format jwt).
+    async extraTokenClaims(ctx, token) {
+      if (token.kind !== 'AccessToken' || !token.accountId) return undefined;
+      const aud = [].concat(token.aud ?? []);
+      if (!resourceServers(loadClients).some((s) => s.jwt && aud.includes(s.audience))) return undefined;
+      const user = loadUsers?.().find((u) => u.username === token.accountId);
+      if (!user) return undefined;
+      const oidcScope = ctx.oidc?.grant?.getOIDCScope?.() || 'openid profile email nip';
+      const { sub, preferred_username, roles, uuid, jabatan, satker, ...extra } = accountClaims(user, 'userinfo', oidcScope);
+      return extra; // nip, name, email, email_verified
+    },
     // Scope resource (api:<modul>) wajib dikenal provider agar boleh tercantum di metadata client.
     // Dibaca saat start: menambah `resource_scope` baru di clients.json butuh restart (client
     // lain tetap hot-reload seperti biasa).
@@ -156,12 +178,16 @@ export function providerConfig({ loadClients }) {
           const allowed = new Set(split(client.scope));
           const scope = server.scopes.filter((x) => allowed.has(x));
           if (scope.length === 0) throw new errors.InvalidTarget();
+          if (server.jwt) {
+            return { scope: scope.join(' '), audience: server.audience, accessTokenTTL: 900, accessTokenFormat: 'jwt', jwt: { sign: { alg: 'RS256' } } };
+          }
           return { scope: scope.join(' '), audience: server.audience, accessTokenTTL: 3600, accessTokenFormat: 'opaque' };
         },
       },
     },
     ttl: {
-      AccessToken: 3600,
+      // Umur dari resource server (JWT 900 detik seperti KemluID); token lain 3600 detik.
+      AccessToken: (ctx, token) => token.resourceServer?.accessTokenTTL ?? 3600,
       AuthorizationCode: 600,
       IdToken: 3600,
       RefreshToken: 30 * 24 * 3600,
