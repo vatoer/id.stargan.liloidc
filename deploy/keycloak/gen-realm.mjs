@@ -11,7 +11,7 @@
 // Berkas masukan bisa diganti lewat USERS_FILE dan CLIENTS_FILE.
 // Diuji dengan Keycloak 26.4 (`start-dev --import-realm`), lihat deploy/keycloak/README.md.
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -84,7 +84,12 @@ const clientScopes = [
 // --- API (resource server): client ber-`resource_scope`. Scope API → audience = client_id API.
 const apiScopes = new Map();
 for (const c of clients) {
-  for (const s of split(c.resource_scope)) apiScopes.set(s, c.client_id);
+  for (const s of split(c.resource_scope)) {
+    if (apiScopes.has(s) || clientScopes.some((x) => x.name === s)) {
+      throw new Error(`resource_scope ganda atau bentrok dengan scope bawaan: ${s} (${c.client_id})`);
+    }
+    apiScopes.set(s, c.client_id);
+  }
 }
 for (const [s, audience] of apiScopes) {
   clientScopes.push(scope(s, [{
@@ -164,6 +169,8 @@ const kcUsers = users.map((u) => {
 
 // Service account: `sub` token client_credentials = client_id, sama dengan LiloIDC.
 for (const c of kcClients.filter((x) => x.serviceAccountsEnabled)) {
+  if (c.clientId.length > 36) throw new Error(`client_id > 36 karakter tidak bisa dijadikan id/sub service account: ${c.clientId}`);
+  if (kcUsers.some((u) => u.id === c.clientId)) throw new Error(`client_id service account sama dengan username: ${c.clientId}`);
   kcUsers.push({ id: c.clientId, username: `service-account-${c.clientId}`, enabled: true, serviceAccountClientId: c.clientId });
 }
 
@@ -207,8 +214,13 @@ const realmRep = {
 };
 
 mkdirSync(outDir, { recursive: true });
+// `mode` hanya berlaku untuk berkas baru; chmod juga berkas yang sudah ada dari run sebelumnya.
+const writeSecret = (file, data) => {
+  writeFileSync(file, data, { mode: 0o600 });
+  try { chmodSync(file, 0o600); } catch { /* Windows */ }
+};
 const realmFile = join(outDir, `${realm}-realm.json`);
-writeFileSync(realmFile, JSON.stringify(realmRep, null, 2) + '\n', { mode: 0o600 });
+writeSecret(realmFile, JSON.stringify(realmRep, null, 2) + '\n');
 const lines = [
   `# Keycloak realm ${realm} — kredensial (RAHASIA, jangan commit)`,
   '',
@@ -221,5 +233,5 @@ const lines = [
   ...kcClients.map((c) => `| ${c.clientId} | ${secrets[c.clientId] ?? '(publik, PKCE S256)'} |`),
   '',
 ];
-writeFileSync(join(outDir, 'CREDENTIALS.md'), lines.join('\n'), { mode: 0o600 });
+writeSecret(join(outDir, 'CREDENTIALS.md'), lines.join('\n'));
 console.log(`ditulis: ${realmFile}, ${join(outDir, 'CREDENTIALS.md')}${keep ? ' (password dari repo, hanya untuk lokal)' : ''}`);

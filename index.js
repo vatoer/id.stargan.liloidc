@@ -201,7 +201,16 @@ function resourceServers() {
 
 const apiFeatures = {
   clientCredentials: { enabled: true },
-  introspection: { enabled: true },
+  introspection: {
+    enabled: true,
+    // Hanya client pemilik token atau yang tercantum di audience token (sama dengan profil kemluid);
+    // kebijakan bawaan oidc-provider mengizinkan client confidential mana pun.
+    async allowedPolicy(ctx, client, token) {
+      if (token.clientId === client.clientId) return true;
+      if (client.clientAuthMethod === 'none') return false;
+      return [].concat(token.aud ?? []).includes(client.clientId);
+    },
+  },
   revocation: { enabled: true },
   resourceIndicators: {
     enabled: true,
@@ -264,7 +273,13 @@ const baseConfig = {
 
 function profileConfig() {
   if (PROFILE !== 'kemluid') {
-    const apiScopes = [...new Set(resourceServers().flatMap((s) => s.scopes))];
+    const apiScopes = resourceServers().flatMap((s) => s.scopes);
+    const reserved = new Set(['openid', 'offline_access', ...Object.keys(baseConfig.claims)]);
+    const clash = apiScopes.filter((s, i) => reserved.has(s) || apiScopes.indexOf(s) !== i);
+    if (clash.length) {
+      // Scope yang dipakai dua API membuat client_credentials gagal (dua resource) dan audience ambigu.
+      throw new Error(`resource_scope ganda atau bentrok dengan scope OIDC: ${[...new Set(clash)].join(' ')}`);
+    }
     return {
       ...baseConfig,
       scopes: ['openid', 'offline_access', ...apiScopes],

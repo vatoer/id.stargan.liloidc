@@ -95,6 +95,8 @@ berjalan di keduanya.
 | `scope` di token | persis scope API | bisa memuat scope lain | cek scope yang dibutuhkan ada di dalamnya, bukan sama persis |
 | `client_credentials` tanpa `scope` | token opaque tanpa `aud` API | JWT tanpa `aud` API | selalu kirim `scope=<scope API>` |
 | Introspeksi JWT | ditolak (`unsupported_token_type`) | didukung | verifikasi lokal lewat JWKS |
+| Scope API yang tidak diizinkan untuk client | permintaan ditolak (`invalid_target`) | scope dibuang diam-diam, token tetap terbit | minta hanya scope yang tercantum di `scope` client; cek `scope` di token |
+| Introspeksi token opaque | hanya client pemilik token atau yang ada di `aud` | client confidential mana pun di realm | introspeksi dari client API sendiri |
 | Refresh token | hanya dengan `offline_access` **dan** `prompt=consent` | setiap code flow, bila client punya grant `refresh_token` | minta `offline_access` + `prompt=consent` bila butuh refresh token |
 
 ## Uji

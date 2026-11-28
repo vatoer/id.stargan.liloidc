@@ -175,6 +175,12 @@ async function startLiloidc(env) {
 
 const emit = opt('--emit-clients');
 const external = opt('--issuer');
+for (const name of ['--emit-clients', '--issuer']) {
+  if (args.includes(name) && (!opt(name) || opt(name).startsWith('--'))) {
+    console.error(`${name} butuh nilai`);
+    process.exit(1);
+  }
+}
 if (emit) {
   writeFileSync(emit, JSON.stringify(testClients(), null, 2) + '\n');
   console.log(`clients uji ditulis ke ${emit}`);
