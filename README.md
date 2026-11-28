@@ -155,6 +155,8 @@ Staging dengan Keycloak (realm dibuat dari `users.json`/`clients.json` profil st
 Profil `kemluid` untuk staging SuperApp/tte-web berjalan di `liloidc.intihexa.id`: lihat
 [`deploy/intihexa/README.md`](deploy/intihexa/README.md).
 
-Push ke `main` men-deploy otomatis ke `demoid.stargan.id` (GitHub Actions → rsync → PM2) dengan
-profil bawaan. Rinciannya di [`DEPLOY.md`](DEPLOY.md); pemulihan PM2 setelah reboot di
+Deploy otomatis ke `demoid.stargan.id` (GitHub Actions → rsync → PM2, profil bawaan)
+**dinonaktifkan sejak 2026-11-28**: push ke `main` tidak lagi men-deploy. Workflow-nya masih ada
+di repo dan bisa diaktifkan lagi dengan `gh workflow enable "Deploy LiloIDC"` setelah secret
+`VPS_HOST`, `VPS_USER`, dan `VPS_SSH_KEY` diisi. Rinciannya di [`DEPLOY.md`](DEPLOY.md); pemulihan PM2 setelah reboot di
 [`pm2-recovery.md`](pm2-recovery.md). Latar belakang rancangan: [`ideation.md`](ideation.md).

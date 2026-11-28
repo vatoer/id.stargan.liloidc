@@ -2,6 +2,13 @@
 
 Production deployment of LiloIDC to `demoid.stargan.id` using GitHub Actions, PM2, and nginx.
 
+> **Status (2026-11-28): CI/CD disabled.** The "Deploy LiloIDC" workflow is disabled in GitHub
+> (`gh workflow disable`), so pushes to `main` no longer deploy. The last runs (2026-11-14 and
+> 2026-11-28) failed at the rsync step because the `VPS_HOST`, `VPS_USER` and `VPS_SSH_KEY`
+> secrets were empty. To re-enable: fill in the secrets (section 2), then
+> `gh workflow enable "Deploy LiloIDC"`. The steps below describe the pipeline as it runs when
+> enabled.
+
 ## Architecture
 
 ```
@@ -111,7 +118,7 @@ cat ~/.ssh/liloidc_deploy
 
 ## 3. CI/CD Pipeline
 
-The workflow (`.github/workflows/deploy.yml`) runs on every push to `main`:
+When enabled, the workflow (`.github/workflows/deploy.yml`) runs on every push to `main`:
 
 ```
 checkout → npm ci → rsync to VPS → pm2 restart → healthcheck
@@ -149,7 +156,7 @@ curl -s http://localhost:9876/.well-known/openid-configuration | head
 
 ### Users and clients
 
-Edit `users.json` or `clients.json`, push to `main`. The pipeline deploys and restarts automatically.
+Edit `users.json` or `clients.json`, push to `main`. When the workflow is enabled, the pipeline deploys and restarts automatically; while it is disabled, the server keeps the last deployed version.
 
 ### Environment variables
 
