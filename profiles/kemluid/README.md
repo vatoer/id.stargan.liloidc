@@ -57,6 +57,7 @@ produksi ke `clients.json` maupun `clients.example.json`.
 | W2b: `client_credentials` aplikasi sumber, scope `api:sapp.integrations` | client `sumber-contoh`; token `aud: sapp-api`, tanpa pengguna (userinfo `401`) |
 | W2: scope `api:tte` → `aud` = `client_id` tte-web; boleh diintrospeksi tte-web | client ber-`resource_scope` = resource server; token SuperApp ber-`aud: ttev2`, scope `api:tte` |
 | Token yang sama dipakai tte-web untuk introspeksi **dan** userinfo | userinfo kustom menerima token ber-audience (oidc-provider bawaan menolaknya) |
+| Access token KemluID = JWT RS256 900 detik yang divalidasi lokal lewat JWKS (Jemputan ADR-008) | opt-in per resource: `"access_token_format": "jwt"` pada client resource → token `typ: at+jwt`, `aud` = client_id resource, `scope`, plus `nip`/`name`/`email` menurut scope OIDC grant. Default tetap opaque; token JWT tidak bisa diintrospeksi, jadi jangan diaktifkan untuk backend yang mengandalkan introspeksi |
 | Introspeksi hanya oleh client presenter/audience | `allowedPolicy` disesuaikan |
 | W3: refresh token ≥ 30 hari, bergulir; `offline_access` tanpa `prompt=consent` | TTL 30 hari, rotasi; `prompt=consent` ditambahkan otomatis |
 | Access token terenkripsi (JWE) | access token opak (sama-sama tidak bisa dibaca client) |
