@@ -39,7 +39,8 @@ export async function connect(issuer) {
     return { status: r.status, body: await r.json().catch(() => null) };
   }
 
-  /** Login sampai redirect ke `redirect`, lalu tukar kode. Mengembalikan respons token endpoint. */
+  /** Login sampai redirect ke `redirect`, lalu tukar kode. Mengembalikan respons token endpoint,
+   * cookie sesi IdP, dan URL authorize yang dipakai. */
   async function login({ client, secret, redirect, scope, username, password, params = {} }) {
     const jar = new Map();
     const cookie = () => [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
@@ -77,7 +78,8 @@ export async function connect(issuer) {
         if (!url.startsWith(redirect)) continue;
         const back = new URL(url).searchParams;
         if (!back.get('code')) throw new Error(`authorize gagal: ${back.get('error')} ${back.get('error_description') ?? ''}`);
-        return token({ grant_type: 'authorization_code', code: back.get('code'), redirect_uri: redirect, code_verifier: verifier }, client, secret);
+        const t = await token({ grant_type: 'authorization_code', code: back.get('code'), redirect_uri: redirect, code_verifier: verifier }, client, secret);
+        return { ...t, cookie: cookie(), authorizeUrl: `${disc.authorization_endpoint}?${new URLSearchParams(query)}` };
       }
       const html = await r.text();
       const action = /<form[^>]*action="([^"]+)"/i.exec(html);
