@@ -66,6 +66,13 @@ restart.
 Client publik (mobile/SPA): `"application_type": "native"` dan
 `"token_endpoint_auth_method": "none"`, lalu pakai PKCE.
 
+## Force logout manual
+
+Buka `<ISSUER>/logout` di browser (semua profil, mis. `https://liloidc.intihexa.id/logout`).
+Sesi IdP di browser itu dihapus dan semua grant yang terikat sesinya dicabut, termasuk refresh
+token `offline_access`. Tidak perlu `id_token_hint` dan tidak ada konfirmasi. Endpoint ini tidak
+diiklankan di discovery, jadi profil `kemluid` tetap tanpa `end_session_endpoint` seperti KemluID.
+
 ## Profil
 
 ### `stargan` (bawaan)

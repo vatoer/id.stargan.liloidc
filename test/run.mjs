@@ -145,6 +145,22 @@ async function kemluid(issuer) {
     const bad = await op.token({ grant_type: 'client_credentials', scope: 'api:sapp.integrations' }, 'sumber-contoh', 'salah');
     check('secret salah → 401', bad.status === 401, bad.status);
   });
+  await scenario('force logout manual GET /logout', async () => {
+    const t = await op.login({ client: 'sapp', redirect: 'http://127.0.0.1:8765/callback', scope: 'openid profile offline_access', username: 'hendra.wijaya', password: 'hendra.wijaya' });
+    check('login dapat refresh token', !!t.body.refresh_token, show(t.body));
+    check('tanpa end_session_endpoint di discovery', !op.disc.end_session_endpoint, op.disc.end_session_endpoint);
+    const silent = async () => new URL((await fetch(`${t.authorizeUrl}&prompt=none`, { redirect: 'manual', headers: { cookie: t.cookie } })).headers.get('location'), issuer).searchParams;
+    const pre = await silent();
+    // Client native selalu butuh interaksi; yang membedakan: ada sesi → interaction_required, tanpa sesi → login_required.
+    check('sebelum logout: sesi ada (bukan login_required)', pre.get('error') === 'interaction_required', pre.toString());
+    const r = await fetch(`${issuer}/logout`, { headers: { cookie: t.cookie } });
+    check('/logout HTTP 200', r.status === 200, r.status);
+    check('sesudah logout: prompt=none → login_required', (await silent()).get('error') === 'login_required');
+    const rt = await op.token({ grant_type: 'refresh_token', refresh_token: t.body.refresh_token }, 'sapp');
+    check('refresh token dicabut', rt.status === 400 && rt.body.error === 'invalid_grant', show(rt.body));
+    const anon = await fetch(`${issuer}/logout`);
+    check('/logout tanpa sesi tetap 200', anon.status === 200, anon.status);
+  });
 }
 
 // --- menjalankan LiloIDC

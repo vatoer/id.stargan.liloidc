@@ -376,6 +376,26 @@ router.get('/interaction/:uid/abort', async (ctx) => {
   });
 });
 
+// Force logout manual: buka /logout di browser. Sesi IdP dihapus dan semua grant yang terikat sesi
+// itu dicabut (termasuk refresh token offline_access), tanpa id_token_hint dan tanpa konfirmasi.
+// Sengaja tidak diiklankan di discovery agar profil kemluid tetap setara KemluID (tanpa
+// end_session_endpoint).
+router.get('/logout', async (ctx) => {
+  const session = await provider.Session.get(ctx);
+  const grantIds = Object.values(session.authorizations || {}).map((a) => a.grantId).filter(Boolean);
+  await Promise.all(grantIds.flatMap((grantId) => [
+    provider.AccessToken.revokeByGrantId(grantId),
+    provider.RefreshToken.revokeByGrantId(grantId),
+    provider.AuthorizationCode.revokeByGrantId(grantId),
+    provider.Grant.adapter.destroy(grantId),
+  ]));
+  await session.destroy();
+  ctx.cookies.set(provider.cookieName('session'), null, { httpOnly: true, sameSite: 'lax' });
+  ctx.set('Cache-Control', 'no-store');
+  ctx.type = 'html';
+  ctx.body = logoutSuccessPage();
+});
+
 // Mount interaction routes BEFORE provider's own routes
 provider.use(router.routes());
 provider.use(router.allowedMethods());
